@@ -1,0 +1,26 @@
+# Build
+/lunara
+/bin/
+/dist/
+
+# Go
+*.test
+*.out
+coverage.out
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local environment
+.env
+.env.*
+
+# Lunara
+.lunara/

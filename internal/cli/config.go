@@ -3,8 +3,8 @@ package cli
 import (
 	"fmt"
 
-	"github.com/adtzslowy/Lunara/internal/config"
-	"github.com/adtzslowy/Lunara/internal/platform"
+	"github.com/thesvmm/Lunara/internal/config"
+	"github.com/thesvmm/Lunara/internal/platform"
 )
 
 func configCommand(args []string) error {
@@ -53,18 +53,16 @@ func showConfigPath() error {
 }
 
 func initializeConfig() error {
-	if config.Exists() {
-		fmt.Println("Configuration already exists.")
-		return nil
-	}
-
-	cfg := config.Default()
-
-	if err := config.Save(cfg); err != nil {
+	created, err := config.Ensure()
+	if err != nil {
 		return err
 	}
 
-	fmt.Println("✓ Configuration created")
+	if created {
+		fmt.Println("✓ Configuration")
+	} else {
+		fmt.Println("Configuration already exists")
+	}
 
 	return nil
 }

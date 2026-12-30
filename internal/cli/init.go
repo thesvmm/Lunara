@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/adtzslowy/Lunara/internal/config"
-	"github.com/adtzslowy/Lunara/internal/platform"
+	"github.com/thesvmm/Lunara/internal/config"
+	"github.com/thesvmm/Lunara/internal/platform"
 )
 
 func initLunara() error {
@@ -25,14 +25,15 @@ func initLunara() error {
 		fmt.Printf("✓ %s\n", directory)
 	}
 
-	if config.Exists() {
-		fmt.Println("✓ Configuration (already exists, kept)")
-	} else {
-		if err := config.Save(config.Default()); err != nil {
-			return fmt.Errorf("create configuration: %w", err)
-		}
+	created, err := config.Ensure()
+	if err != nil {
+		return fmt.Errorf("prepare configuration: %w", err)
+	}
 
+	if created {
 		fmt.Println("✓ Configuration")
+	} else {
+		fmt.Println("✓ Configuration (already exists, kept)")
 	}
 
 	fmt.Println()

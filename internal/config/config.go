@@ -4,13 +4,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 
-	"github.com/adtzslowy/Lunara/internal/platform"
+	"github.com/thesvmm/Lunara/internal/platform"
 )
 
 const CurrentVersion = 2
+
+var proxyProviders = []string{"caddy", "nginx"}
 
 type Config struct {
 	Version int         `json:"version"`
@@ -37,6 +41,10 @@ func (c Config) Validate() error {
 
 	if c.Proxy.Provider == "" {
 		return errors.New("proxy provider is empty")
+	}
+
+	if !slices.Contains(proxyProviders, c.Proxy.Provider) {
+		return fmt.Errorf("unknown proxy provider %q, expected one of %v ", c.Proxy.Provider, proxyProviders)
 	}
 
 	return nil
@@ -90,13 +98,19 @@ func Save(cfg Config) error {
 	return nil
 }
 
-func Exists() bool {
-	path, err := platform.ConfigPath()
+func Ensure() (created bool, err error) {
+	_, err = Load()
 	if err != nil {
-		return false
+		return false, nil
 	}
 
-	_, err = os.Stat(path)
+	if !errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
 
-	return err == nil
+	if err := Save(Default()); err != nil {
+		return false, nil
+	}
+
+	return true, nil
 }

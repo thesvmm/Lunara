@@ -29,10 +29,19 @@ The program is created in the `bin` folder.
 | `lunara config show` | Show the current configuration |
 | `lunara config path` | Show the configuration file location |
 | `lunara config init` | Create the configuration only |
-| `lunara runtime list` | List planned runtimes |
 | `lunara version` | Show the Lunara version |
 | `lunara help` | Show the help message |
 | `lunara runtime install node` | Install Node.js |
+| `lunara runtime list` | List runtimes and their installed versions |
+| `lunara env` | Print shell code that adds runtimes to PATH |
+
+## Using installed runtimes
+
+Add this line to `~/.zshrc` or `~/.bashrc`, then open a new terminal:
+
+```sh
+eval "$(lunara env)"
+```
 
 ## Configuration
 

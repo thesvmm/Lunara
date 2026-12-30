@@ -1,0 +1,69 @@
+# Lunara
+
+A modern local development environment for your terminal.
+
+> **Status:** early development (`2.0.0-dev`). Lunara can set up and check its
+> environment, but it cannot install or run runtimes yet.
+
+## Requirements
+
+- Go 1.27 or newer
+
+## Build from source
+
+```sh
+git clone https://github.com/thesvmm/Lunara.git
+cd Lunara
+go build -o bin/ ./cmd/lunara
+```
+
+The program is created in the `bin` folder.
+
+## Commands
+
+| Command | Description |
+| --- | --- |
+| `lunara init` | Create the Lunara folders and configuration |
+| `lunara doctor` | Check that the environment is ready |
+| `lunara info` | Show system information |
+| `lunara config show` | Show the current configuration |
+| `lunara config path` | Show the configuration file location |
+| `lunara config init` | Create the configuration only |
+| `lunara runtime list` | List planned runtimes |
+| `lunara version` | Show the Lunara version |
+| `lunara help` | Show the help message |
+
+## Configuration
+
+Lunara stores its files in `.lunara` inside your home folder. The configuration
+is in `.lunara/config.json`:
+
+```json
+{
+	"version": 2,
+	"proxy": {
+		"provider": "caddy"
+	}
+}
+```
+
+Running `lunara init` again keeps your existing configuration.
+
+## Roadmap
+
+- [ ] Install runtimes (PHP, Node.js, MySQL, PostgreSQL, Caddy)
+- [ ] Start and stop services
+- [ ] Local proxy with Caddy
+- [ ] Project management
+
+## Development
+
+```sh
+go test ./...
+go vet ./...
+go fmt ./...
+```
+
+## License
+
+[MIT](LICENSE)

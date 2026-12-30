@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"strings"
 
 	runtimepkg "github.com/thesvmm/Lunara/internal/runtime"
 )
@@ -19,7 +20,6 @@ func runtimeCommand(args []string) error {
 		if len(args) != 2 {
 			return fmt.Errorf("usage: lunara runtime install <name>")
 		}
-
 		return installRuntime(args[1])
 
 	default:
@@ -28,18 +28,21 @@ func runtimeCommand(args []string) error {
 }
 
 func listRuntimes() error {
-	registry := runtimepkg.NewRegistry()
-
 	fmt.Println("Available Runtimes")
 	fmt.Println("────────────────────────────────────────")
 
-	for _, rt := range registry.List() {
-		fmt.Printf(
-			"%-12s %-8s %s\n",
-			rt.Name,
-			rt.Version,
-			rt.Description,
-		)
+	for _, rt := range runtimepkg.NewRegistry().List() {
+		versions, err := runtimepkg.Installed(rt.Name)
+		if err != nil {
+			return err
+		}
+
+		status := "not installed"
+		if len(versions) > 0 {
+			status = "✓ " + strings.Join(versions, ", ")
+		}
+
+		fmt.Printf("%-12s %-8s %-22s %s\n", rt.Name, rt.Version, rt.Description, status)
 	}
 
 	return nil
@@ -59,5 +62,7 @@ func installRuntime(name string) error {
 	}
 
 	fmt.Printf("✓ %s is installed in %s\n", rt.Name, path)
+	fmt.Println("Run \"lunara env\" to see how to add it to PATH.")
+
 	return nil
 }

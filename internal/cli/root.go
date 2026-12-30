@@ -31,6 +31,8 @@ func Run() error {
 		return configCommand(args[1:])
 	case "runtime":
 		return runtimeCommand(args[1:])
+	case "env":
+		return envCommand(args[1:])
 	case "help", "--help", "-h":
 		printHelp()
 		return nil
@@ -54,6 +56,7 @@ Commands:
   doctor     Check Lunara environment
   config     Manage Lunara configuration
   runtime    Manage Lunara runtimes
+  env        Print shell code that adds runtimes to PATH
   version    Show Lunara version
   help       Show this help message
 

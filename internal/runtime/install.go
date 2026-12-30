@@ -2,8 +2,10 @@ package runtime
 
 import (
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"fmt"
+	"hash"
 	"io"
 	"net/http"
 	"os"
@@ -60,7 +62,7 @@ func Install(rt Runtime) (string, error) {
 		extract = extractZip
 	}
 
-	if err := extract(archive, content); err != nil {
+	if err := extract(archive, content, artifact.TopDirectory); err != nil {
 		return "", fmt.Errorf("extract %s: %w", artifact.Runtime.Name, err)
 	}
 
@@ -81,6 +83,11 @@ func download(artifact Artifact) (path string, err error) {
 		return "", fmt.Errorf("create cache directory: %w", err)
 	}
 
+	hash, err := newHash(artifact.Checksum)
+	if err != nil {
+		return "", err
+	}
+
 	response, err := get(artifact.URL)
 	if err != nil {
 		return "", err
@@ -99,7 +106,6 @@ func download(artifact Artifact) (path string, err error) {
 		}
 	}()
 
-	hash := sha256.New()
 	if _, err := io.Copy(io.MultiWriter(file, hash), response.Body); err != nil {
 		return "", fmt.Errorf("download %s: %w", artifact.URL, err)
 	}
@@ -113,6 +119,18 @@ func download(artifact Artifact) (path string, err error) {
 	}
 
 	return file.Name(), nil
+}
+
+// newHash returns the hash function that matches the length of the checksum.
+func newHash(checksum string) (hash.Hash, error) {
+	switch len(checksum) {
+	case hex.EncodedLen(sha256.Size):
+		return sha256.New(), nil
+	case hex.EncodedLen(sha512.Size):
+		return sha512.New(), nil
+	default:
+		return nil, fmt.Errorf("invalid checksum %q", checksum)
+	}
 }
 
 func get(url string) (*http.Response, error) {

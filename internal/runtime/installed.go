@@ -63,8 +63,8 @@ func (r *Registry) PathDirectories() ([]string, error) {
 
 		directory := filepath.Join(runtimeDir, rt.Name, versions[0])
 
-		// Node.js for Windows has its programs in the top folder.
-		if platform.Detect().OS != "windows" {
+		// Some runtimes, such as Caddy, have their programs in the top folder.
+		if info, err := os.Stat(filepath.Join(directory, "bin")); err == nil && info.IsDir() {
 			directory = filepath.Join(directory, "bin")
 		}
 

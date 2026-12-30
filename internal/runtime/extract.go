@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-func extractTarGz(archive, destination string) error {
+func extractTarGz(archive, destination string, topDirectory bool) error {
 	file, err := os.Open(archive)
 	if err != nil {
 		return err
@@ -44,7 +44,7 @@ func extractTarGz(archive, destination string) error {
 			return err
 		}
 
-		name := stripTopDirectory(header.Name)
+		name := entryName(header.Name, topDirectory)
 		if name == "" {
 			continue
 		}
@@ -68,7 +68,7 @@ func extractTarGz(archive, destination string) error {
 	}
 }
 
-func extractZip(archive, destination string) error {
+func extractZip(archive, destination string, topDirectory bool) error {
 	reader, err := zip.OpenReader(archive)
 	if err != nil {
 		return err
@@ -82,7 +82,7 @@ func extractZip(archive, destination string) error {
 	defer root.Close()
 
 	for _, entry := range reader.File {
-		name := stripTopDirectory(entry.Name)
+		name := entryName(entry.Name, topDirectory)
 		if name == "" {
 			continue
 		}
@@ -124,7 +124,12 @@ func writeFile(root *os.Root, name string, mode fs.FileMode, content io.Reader) 
 	return errors.Join(err, file.Close())
 }
 
-func stripTopDirectory(name string) string {
-	_, rest, _ := strings.Cut(name, "/")
-	return strings.TrimSuffix(rest, "/")
+// entryName turns "node-v22.24.0-linux-x64/bin/node" into "bin/node" if the
+// archive has everything inside one folder.
+func entryName(name string, topDirectory bool) string {
+	if topDirectory {
+		_, name, _ = strings.Cut(name, "/")
+	}
+
+	return strings.TrimSuffix(name, "/")
 }

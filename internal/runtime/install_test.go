@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
+	"crypto/sha512"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -54,66 +55,123 @@ func zipped(t *testing.T, name, content string) []byte {
 	return buffer.Bytes()
 }
 
-// serveNode starts a fake nodejs.org. An empty checksum means the correct one.
-func serveNode(t *testing.T, entry, checksum string) {
+// archiveFor returns an archive with one file, in the format of this system.
+func archiveFor(t *testing.T, entry string) (archive []byte, extension string) {
+	t.Helper()
+
+	if platform.Detect().OS == "windows" {
+		return zipped(t, entry, "hello"), ".zip"
+	}
+
+	return tarGz(t, entry, "hello"), ".tar.gz"
+}
+
+// serve starts a fake download server and an empty home folder.
+func serve(t *testing.T, files map[string][]byte) string {
 	t.Helper()
 
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 
-	system := platform.Detect()
-	osName, extension, archive := system.OS, ".tar.gz", tarGz(t, entry, "hello")
-	if system.OS == "windows" {
-		osName, extension, archive = "win", ".zip", zipped(t, entry, "hello")
-	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		content, found := files[r.URL.Path]
+		if !found {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write(content)
+	}))
+	t.Cleanup(server.Close)
 
-	file := "node-v22.1.0-" + osName + "-" + strings.Replace(system.Architecture, "amd64", "x64", 1) + extension
+	return server.URL
+}
+
+func replace(t *testing.T, variable *string, value string) {
+	t.Helper()
+
+	original := *variable
+	*variable = value
+	t.Cleanup(func() { *variable = original })
+}
+
+// serveNode fakes nodejs.org. An empty checksum means the correct one.
+func serveNode(t *testing.T, entry, checksum string) {
+	t.Helper()
+
+	system := platform.Detect()
+	archive, extension := archiveFor(t, entry)
+	osName := strings.Replace(system.OS, "windows", "win", 1)
+	architecture := strings.Replace(system.Architecture, "amd64", "x64", 1)
+	file := "node-v22.1.0-" + osName + "-" + architecture + extension
+
 	if checksum == "" {
 		checksum = fmt.Sprintf("%x", sha256.Sum256(archive))
 	}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("/latest-v22.x/SHASUMS256.txt", func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprintf(w, "%s  %s\n", checksum, file)
-	})
-	mux.HandleFunc("/v22.1.0/"+file, func(w http.ResponseWriter, _ *http.Request) {
-		w.Write(archive)
-	})
-
-	server := httptest.NewServer(mux)
-	t.Cleanup(server.Close)
-
-	original := nodeBaseURL
-	nodeBaseURL = server.URL
-	t.Cleanup(func() { nodeBaseURL = original })
+	replace(t, &nodeBaseURL, serve(t, map[string][]byte{
+		"/latest-v22.x/SHASUMS256.txt": []byte(checksum + "  " + file + "\n"),
+		"/v22.1.0/" + file:             archive,
+	}))
 }
 
-func TestInstallNode(t *testing.T) {
-	serveNode(t, "node-v22.1.0/bin/node", "")
+// serveCaddy fakes the Go module proxy and the Caddy releases on GitHub.
+func serveCaddy(t *testing.T) {
+	t.Helper()
 
-	// The second run must accept the existing installation.
-	for range 2 {
-		path, err := Install(New("node", "22", ""))
-		if err != nil {
-			t.Fatalf("install: %v", err)
-		}
+	system := platform.Detect()
+	archive, extension := archiveFor(t, "caddy")
+	osName := strings.Replace(system.OS, "darwin", "mac", 1)
+	file := "caddy_2.1.0_" + osName + "_" + system.Architecture + extension
 
-		if filepath.Base(path) != "22.1.0" {
-			t.Errorf("expected the exact version in the path, got %s", path)
-		}
+	url := serve(t, map[string][]byte{
+		"/v2/@latest":                       []byte(`{"Version":"v2.1.0"}`),
+		"/v2.1.0/caddy_2.1.0_checksums.txt": fmt.Appendf(nil, "%x  %s\n", sha512.Sum512(archive), file),
+		"/v2.1.0/" + file:                   archive,
+	})
 
-		data, err := os.ReadFile(filepath.Join(path, "bin", "node"))
-		if err != nil || string(data) != "hello" {
-			t.Errorf("unexpected content %q, error %v", data, err)
-		}
+	replace(t, &caddyVersionURL, url)
+	replace(t, &caddyBaseURL, url)
+}
+
+func TestInstall(t *testing.T) {
+	tests := []struct {
+		name, major, version, program string
+		serve                         func(t *testing.T)
+	}{
+		{"node", "22", "22.1.0", "bin/node", func(t *testing.T) { serveNode(t, "node-v22.1.0/bin/node", "") }},
+		{"caddy", "2", "2.1.0", "caddy", serveCaddy},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			test.serve(t)
+
+			// The second run must accept the existing installation.
+			for range 2 {
+				path, err := Install(New(test.name, test.major, ""))
+				if err != nil {
+					t.Fatalf("install: %v", err)
+				}
+
+				if filepath.Base(path) != test.version {
+					t.Errorf("expected the exact version in the path, got %s", path)
+				}
+
+				data, err := os.ReadFile(filepath.Join(path, test.program))
+				if err != nil || string(data) != "hello" {
+					t.Errorf("unexpected content %q, error %v", data, err)
+				}
+			}
+		})
 	}
 }
 
 func TestInstallRejectsBadArchive(t *testing.T) {
 	tests := map[string]struct{ entry, checksum, message string }{
-		"wrong checksum": {"node/bin/node", strings.Repeat("0", 64), "checksum mismatch"},
-		"path traversal": {"node/../../escaped", "", "escapes"},
+		"wrong checksum":   {"node/bin/node", strings.Repeat("0", 64), "checksum mismatch"},
+		"invalid checksum": {"node/bin/node", "abc", "invalid checksum"},
+		"path traversal":   {"node/../../escaped", "", "escapes"},
 	}
 
 	for name, test := range tests {

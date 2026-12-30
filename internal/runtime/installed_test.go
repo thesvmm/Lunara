@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
-
-	"github.com/thesvmm/Lunara/internal/platform"
 )
 
 func TestInstalled(t *testing.T) {
@@ -19,9 +17,9 @@ func TestInstalled(t *testing.T) {
 		t.Fatalf("expected nothing installed, got %v, error %v", versions, err)
 	}
 
-	node := filepath.Join(home, ".lunara", "runtimes", "node")
-	for _, name := range []string{"22.9.0", "22.10.0", ".install-123"} {
-		if err := os.MkdirAll(filepath.Join(node, name), 0755); err != nil {
+	runtimes := filepath.Join(home, ".lunara", "runtimes")
+	for _, name := range []string{"node/22.9.0/bin", "node/22.10.0/bin", "node/.install-123", "caddy/2.1.0"} {
+		if err := os.MkdirAll(filepath.Join(runtimes, name), 0755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -39,11 +37,11 @@ func TestInstalled(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := filepath.Join(node, "22.10.0")
-	if platform.Detect().OS != "windows" {
-		want = filepath.Join(want, "bin")
+	want := []string{
+		filepath.Join(runtimes, "node", "22.10.0", "bin"),
+		filepath.Join(runtimes, "caddy", "2.1.0"),
 	}
-	if !slices.Equal(directories, []string{want}) {
-		t.Errorf("expected [%s], got %v", want, directories)
+	if !slices.Equal(directories, want) {
+		t.Errorf("expected %v, got %v", want, directories)
 	}
 }

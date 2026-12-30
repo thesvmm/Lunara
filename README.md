@@ -37,6 +37,9 @@ The program is created in the `bin` folder.
 | `lunara start caddy` | Start Caddy in the background on port 80 |
 | `lunara stop caddy` | Stop Caddy |
 | `lunara status` | Show which services are running |
+| `lunara project add <name> <port>` | Open the application on this port at `http://<name>.localhost` |
+| `lunara project remove <name>` | Remove a project |
+| `lunara project list` | List projects |
 | `lunara env` | Print shell code that adds runtimes to PATH |
 
 ## Using installed runtimes
@@ -46,6 +49,18 @@ Add this line to `~/.zshrc` or `~/.bashrc`, then open a new terminal:
 ```sh
 eval "$(lunara env)"
 ```
+
+## Projects
+
+Start your application, for example on port 3000, then run:
+
+```sh
+lunara start caddy
+lunara project add blog 3000
+```
+
+Open `http://blog.localhost` in your browser. Only your own computer can open
+it.
 
 ## Configuration
 
@@ -66,9 +81,9 @@ Running `lunara init` again keeps your existing configuration.
 ## Roadmap
 
 - [ ] Install runtimes (PHP, Node.js, MySQL, PostgreSQL, Caddy)
-- [ ] Start and stop services
-- [ ] Local proxy with Caddy
-- [ ] Project management
+- [x] Start and stop services
+- [x] Local proxy with Caddy
+- [x] Project management
 
 ## Development
 

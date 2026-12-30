@@ -105,6 +105,14 @@ func TestStartAndStop(t *testing.T) {
 		t.Errorf("expected the same process %d, got %d, error %v", first, second, err)
 	}
 
+	if restarted, err := service.Restart(); err != nil || !restarted {
+		t.Fatalf("restart: %v, error %v", restarted, err)
+	}
+
+	if pid, err := service.PID(); err != nil || pid == 0 || pid == first {
+		t.Errorf("expected a new process, got %d, error %v", pid, err)
+	}
+
 	if stopped, err := service.Stop(); err != nil || !stopped {
 		t.Fatalf("stop: %v, error %v", stopped, err)
 	}
@@ -115,6 +123,10 @@ func TestStartAndStop(t *testing.T) {
 
 	if stopped, err := service.Stop(); err != nil || stopped {
 		t.Errorf("expected nothing to stop, got %v, error %v", stopped, err)
+	}
+
+	if restarted, err := service.Restart(); err != nil || restarted {
+		t.Errorf("expected nothing to restart, got %v, error %v", restarted, err)
 	}
 }
 

@@ -6,21 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 )
-
-const defaultCaddyfile = `{
-	admin off
-	persist_config off
-}
-
-http://localhost {
-	respond "Lunara is working!"
-}
-`
 
 // launchCaddy uses "caddy start", which returns once Caddy has loaded its
 // configuration or has failed.
@@ -46,11 +35,9 @@ func launchCaddy(program string, s Service) error {
 		}
 	}
 
-	caddyfile := filepath.Join(directory, "Caddyfile")
-	if _, err := os.Stat(caddyfile); errors.Is(err, fs.ErrNotExist) {
-		if err := os.WriteFile(caddyfile, []byte(defaultCaddyfile), 0644); err != nil {
-			return fmt.Errorf("create Caddyfile: %w", err)
-		}
+	caddyfile, err := writeCaddyfiles(directory)
+	if err != nil {
+		return err
 	}
 
 	log, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_RDWR, 0644)

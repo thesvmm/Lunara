@@ -98,6 +98,18 @@ func (s Service) Stop() (bool, error) {
 	return true, fmt.Errorf("process %d is still running after %s", pid, stopTimeout)
 }
 
+// Restart restarts the service if it is running. It reports whether it was.
+func (s Service) Restart() (bool, error) {
+	stopped, err := s.Stop()
+	if err != nil || !stopped {
+		return stopped, err
+	}
+
+	_, err = s.Start()
+
+	return true, err
+}
+
 // PID returns the process ID of the service, or 0 if it is not running.
 func (s Service) PID() (int, error) {
 	path, err := s.pidPath()

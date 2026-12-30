@@ -37,6 +37,8 @@ func Run() error {
 		return stopCommand(args[1:])
 	case "status":
 		return statusCommand()
+	case "project":
+		return projectCommand(args[1:])
 	case "env":
 		return envCommand(args[1:])
 	case "help", "--help", "-h":
@@ -62,6 +64,7 @@ Commands:
   doctor     Check Lunara environment
   config     Manage Lunara configuration
   runtime    Manage Lunara runtimes
+  project    Manage projects and their local addresses
   start      Start a service
   stop       Stop a service
   status     Show which services are running

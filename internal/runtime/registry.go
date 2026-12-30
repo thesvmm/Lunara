@@ -20,14 +20,12 @@ func (r *Registry) List() []Runtime {
 	return r.runtimes
 }
 
-func (r *Registry) Find(name string) []Runtime {
-	var results []Runtime
-
+func (r *Registry) Find(name string) (Runtime, bool) {
 	for _, runtime := range r.runtimes {
 		if runtime.Name == name {
-			results = append(results, runtime)
+			return runtime, true
 		}
 	}
 
-	return results
+	return Runtime{}, false
 }

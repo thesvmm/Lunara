@@ -2,8 +2,8 @@
 
 A modern local development environment for your terminal.
 
-> **Status:** early development (`2.0.0-dev`). Lunara can set up and check its
-> environment, but it cannot install or run runtimes yet.
+> **Status:** early development (`2.0.0-dev`). Lunara can install Node.js, but
+> it cannot install other runtimes or run services yet.
 
 ## Requirements
 
@@ -32,6 +32,7 @@ The program is created in the `bin` folder.
 | `lunara runtime list` | List planned runtimes |
 | `lunara version` | Show the Lunara version |
 | `lunara help` | Show the help message |
+| `lunara runtime install node` | Install Node.js |
 
 ## Configuration
 

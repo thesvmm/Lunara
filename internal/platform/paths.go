@@ -57,7 +57,7 @@ func ServiceDir() (string, error) {
 func ProjectDir() (string, error) {
 	home, err := LunaraHome()
 	if err != nil {
-		return "", nil
+		return "", err
 	}
 
 	return filepath.Join(home, "projects"), nil
@@ -66,7 +66,7 @@ func ProjectDir() (string, error) {
 func LogDir() (string, error) {
 	home, err := LunaraHome()
 	if err != nil {
-		return "", nil
+		return "", err
 	}
 
 	return filepath.Join(home, "logs"), nil
@@ -75,7 +75,7 @@ func LogDir() (string, error) {
 func CacheDir() (string, error) {
 	home, err := LunaraHome()
 	if err != nil {
-		return "", nil
+		return "", err
 	}
 
 	return filepath.Join(home, "cache"), nil

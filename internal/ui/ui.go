@@ -1,13 +1,16 @@
 package ui
 
-import "fmt"
+import (
+	"fmt"
+	"os"
+)
 
 func Success(message string) {
 	fmt.Printf("✓ %s\n", message)
 }
 
 func Error(message string) {
-	fmt.Printf("✗ %s\n", message)
+	fmt.Fprintf(os.Stderr, "✗ %s\n", message)
 }
 
 func Info(message string) {

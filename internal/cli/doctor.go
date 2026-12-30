@@ -1,9 +1,13 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 
+	"github.com/adtzslowy/Lunara/internal/config"
 	"github.com/adtzslowy/Lunara/internal/platform"
 )
 
@@ -15,7 +19,7 @@ func doctor() error {
 		return err
 	}
 
-	lunaraHome, err := platform.LunaraHome()
+	directories, err := platform.Directories()
 	if err != nil {
 		return err
 	}
@@ -25,39 +29,68 @@ func doctor() error {
 		return err
 	}
 
+	problems := 0
+
+	check := func(name, value string, err error) {
+		if err == nil {
+			fmt.Printf("  ✓ %-22s %s\n", name, value)
+			return
+		}
+
+		problems++
+
+		if errors.Is(err, fs.ErrNotExist) {
+			fmt.Printf("  ✗ %-22s not found, run \"lunara init\"\n", name)
+			return
+		}
+
+		fmt.Printf("  ✗ %-22s %v\n", name, err)
+	}
+
 	fmt.Println("Lunara Doctor")
 	fmt.Println()
 
 	fmt.Println("Platform")
-	fmt.Printf("  ✓ Operating system       %s\n", system.OS)
-	fmt.Printf("  ✓ Architecture           %s\n", system.Architecture)
+	check("Operating system", system.OS, nil)
+	check("Architecture", system.Architecture, nil)
 	fmt.Println()
 
 	fmt.Println("Filesystem")
+	check("Home directory", home, checkDirectory(home))
 
-	checkPath("Home directory", home)
-	checkPath("Lunara directory", lunaraHome)
-	checkPath("Config path", configPath)
+	for _, directory := range directories {
+		check(filepath.Base(directory), directory, checkDirectory(directory))
+	}
 
 	fmt.Println()
 
-	fmt.Println("Environment")
-	checkPath("PATH", os.Getenv("PATH"))
-
+	fmt.Println("Configuration")
+	_, err = config.Load()
+	check("config.json", configPath, err)
 	fmt.Println()
 
 	fmt.Println("Result")
 	fmt.Println("────────────────────────────────")
+
+	if problems > 0 {
+		fmt.Println("Environment is not ready.")
+		return fmt.Errorf("%d problem(s) found", problems)
+	}
+
 	fmt.Println("Environment is ready.")
 
 	return nil
 }
 
-func checkPath(name, value string) {
-	if value == "" {
-		fmt.Printf("	✗ %-22s unavailable\n", name)
-		return
+func checkDirectory(path string) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
 	}
 
-	fmt.Printf("	✓ %-22s %s\n", name, value)
+	if !info.IsDir() {
+		return fmt.Errorf("%s is not a directory", path)
+	}
+
+	return nil
 }

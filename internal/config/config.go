@@ -2,8 +2,10 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/adtzslowy/Lunara/internal/platform"
 )
@@ -28,6 +30,18 @@ func Default() Config {
 	}
 }
 
+func (c Config) Validate() error {
+	if c.Version != CurrentVersion {
+		return fmt.Errorf("unsupported version %d, expected %d", c.Version, CurrentVersion)
+	}
+
+	if c.Proxy.Provider == "" {
+		return errors.New("proxy provider is empty")
+	}
+
+	return nil
+}
+
 func Load() (Config, error) {
 	path, err := platform.ConfigPath()
 	if err != nil {
@@ -45,6 +59,10 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("parse config: %w", err)
 	}
 
+	if err := cfg.Validate(); err != nil {
+		return Config{}, fmt.Errorf("invalid config: %w", err)
+	}
+
 	return cfg, nil
 }
 
@@ -54,12 +72,16 @@ func Save(cfg Config) error {
 		return err
 	}
 
-	data, err := json.MarshalIndent(cfg, "", "  ")
+	data, err := json.MarshalIndent(cfg, "", "\t")
 	if err != nil {
 		return fmt.Errorf("encode config: %w", err)
 	}
 
 	data = append(data, '\n')
+
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return fmt.Errorf("create config directory: %w", err)
+	}
 
 	if err := os.WriteFile(path, data, 0644); err != nil {
 		return fmt.Errorf("write config: %w", err)

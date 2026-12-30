@@ -25,13 +25,15 @@ func initLunara() error {
 		fmt.Printf("✓ %s\n", directory)
 	}
 
-	cfg := config.Default()
+	if config.Exists() {
+		fmt.Println("✓ Configuration (already exists, kept)")
+	} else {
+		if err := config.Save(config.Default()); err != nil {
+			return fmt.Errorf("create configuration: %w", err)
+		}
 
-	if err := config.Save(cfg); err != nil {
-		return fmt.Errorf("create configuration: %w", err)
+		fmt.Println("✓ Configuration")
 	}
-
-	fmt.Println("✓ Configuration")
 
 	fmt.Println()
 	fmt.Println("Lunara is ready.")

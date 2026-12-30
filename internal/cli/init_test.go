@@ -3,7 +3,7 @@ package cli
 import (
 	"testing"
 
-	"github.com/adtzslowy/Lunara/internal/config"
+	"github.com/thesvmm/Lunara/internal/config"
 )
 
 func TestInitCreatesDefaultConfig(t *testing.T) {

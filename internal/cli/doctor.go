@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/adtzslowy/Lunara/internal/config"
-	"github.com/adtzslowy/Lunara/internal/platform"
+	"github.com/thesvmm/Lunara/internal/config"
+	"github.com/thesvmm/Lunara/internal/platform"
 )
 
 func doctor() error {

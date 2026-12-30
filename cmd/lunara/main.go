@@ -3,8 +3,8 @@ package main
 import (
 	"os"
 
-	"github.com/adtzslowy/Lunara/internal/cli"
-	"github.com/adtzslowy/Lunara/internal/ui"
+	"github.com/thesvmm/Lunara/internal/cli"
+	"github.com/thesvmm/Lunara/internal/ui"
 )
 
 func main() {

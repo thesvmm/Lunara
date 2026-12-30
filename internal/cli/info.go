@@ -3,7 +3,7 @@ package cli
 import (
 	"fmt"
 
-	"github.com/adtzslowy/Lunara/internal/platform"
+	"github.com/thesvmm/Lunara/internal/platform"
 )
 
 func info() error {

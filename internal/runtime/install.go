@@ -40,12 +40,6 @@ func Install(rt Runtime) (string, error) {
 		return "", fmt.Errorf("create runtime directory: %w", err)
 	}
 
-	archive, err := download(artifact)
-	if err != nil {
-		return "", err
-	}
-	defer os.Remove(archive)
-
 	stagging, err := os.MkdirTemp(parent, ".install-*")
 	if err != nil {
 		return "", fmt.Errorf("create stagging directory: %w", err)
@@ -57,13 +51,10 @@ func Install(rt Runtime) (string, error) {
 		return "", fmt.Errorf("create stagging directory: %w", err)
 	}
 
-	extract := extractTarGz
-	if strings.HasSuffix(artifact.URL, ".zip") {
-		extract = extractZip
-	}
-
-	if err := extract(archive, content, artifact.TopDirectory); err != nil {
-		return "", fmt.Errorf("extract %s: %w", artifact.Runtime.Name, err)
+	for _, archive := range artifact.Archives {
+		if err := unpack(archive, content); err != nil {
+			return "", err
+		}
 	}
 
 	if err := os.Rename(content, target); err != nil {
@@ -73,7 +64,27 @@ func Install(rt Runtime) (string, error) {
 	return target, nil
 }
 
-func download(artifact Artifact) (path string, err error) {
+// unpack downloads, verifies and extracts one archive.
+func unpack(archive Archive, destination string) error {
+	path, err := download(archive)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(path)
+
+	extract := extractTarGz
+	if strings.HasSuffix(archive.URL, ".zip") {
+		extract = extractZip
+	}
+
+	if err := extract(path, destination, archive.TopDirectory); err != nil {
+		return fmt.Errorf("extract %s: %w", archive.URL, err)
+	}
+
+	return nil
+}
+
+func download(archive Archive) (path string, err error) {
 	cacheDir, err := platform.CacheDir()
 	if err != nil {
 		return "", err
@@ -83,12 +94,12 @@ func download(artifact Artifact) (path string, err error) {
 		return "", fmt.Errorf("create cache directory: %w", err)
 	}
 
-	hash, err := newHash(artifact.Checksum)
+	hash, err := newHash(archive.Checksum)
 	if err != nil {
 		return "", err
 	}
 
-	response, err := get(artifact.URL)
+	response, err := get(archive.URL)
 	if err != nil {
 		return "", err
 	}
@@ -107,11 +118,11 @@ func download(artifact Artifact) (path string, err error) {
 	}()
 
 	if _, err := io.Copy(io.MultiWriter(file, hash), response.Body); err != nil {
-		return "", fmt.Errorf("download %s: %w", artifact.URL, err)
+		return "", fmt.Errorf("download %s: %w", archive.URL, err)
 	}
 
-	if got := hex.EncodeToString(hash.Sum(nil)); got != artifact.Checksum {
-		return "", fmt.Errorf("checksum mismatch for %s: expected %s, got %s", artifact.URL, artifact.Checksum, got)
+	if got := hex.EncodeToString(hash.Sum(nil)); got != archive.Checksum {
+		return "", fmt.Errorf("checksum mismatch for %s: expected %s, got %s", archive.URL, archive.Checksum, got)
 	}
 
 	if err := file.Close(); err != nil {

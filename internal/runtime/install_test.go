@@ -134,17 +134,48 @@ func serveCaddy(t *testing.T) {
 	replace(t, &caddyBaseURL, url)
 }
 
+// servePHP fakes dl.static-php.dev, which has one archive for each program.
+func servePHP(t *testing.T) {
+	t.Helper()
+
+	system := platform.Detect()
+	osName := strings.Replace(system.OS, "darwin", "macos", 1)
+	architecture := strings.NewReplacer("amd64", "x86_64", "arm64", "aarch64").Replace(system.Architecture)
+
+	cli, fpm := tarGz(t, "php", "hello"), tarGz(t, "php-fpm", "hello")
+
+	replace(t, &phpBaseURL, serve(t, map[string][]byte{
+		"/versions.json": []byte(`{"version-files": {"8.4": "version_84.json"}}`),
+		"/version_84.json": fmt.Appendf(nil, `{
+			"php-version": "8.4.1",
+			"artifacts": {"%s-%s": {
+				"revision": 1,
+				"cli": {"file": "cli.tar.gz", "sha256": "%x"},
+				"fpm": {"file": "fpm.tar.gz", "sha256": "%x"}
+			}}
+		}`, osName, architecture, sha256.Sum256(cli), sha256.Sum256(fpm)),
+		"/cli.tar.gz": cli,
+		"/fpm.tar.gz": fpm,
+	}))
+}
+
 func TestInstall(t *testing.T) {
 	tests := []struct {
-		name, major, version, program string
-		serve                         func(t *testing.T)
+		name, major, version string
+		programs             []string
+		serve                func(t *testing.T)
 	}{
-		{"node", "22", "22.1.0", "bin/node", func(t *testing.T) { serveNode(t, "node-v22.1.0/bin/node", "") }},
-		{"caddy", "2", "2.1.0", "caddy", serveCaddy},
+		{"node", "22", "22.1.0", []string{"bin/node"}, func(t *testing.T) { serveNode(t, "node-v22.1.0/bin/node", "") }},
+		{"caddy", "2", "2.1.0", []string{"caddy"}, serveCaddy},
+		{"php", "8.4", "8.4.1", []string{"php", "php-fpm"}, servePHP},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			if test.name == "php" && platform.Detect().OS == "windows" {
+				t.Skip("PHP is not supported on Windows yet")
+			}
+
 			test.serve(t)
 
 			// The second run must accept the existing installation.
@@ -158,9 +189,11 @@ func TestInstall(t *testing.T) {
 					t.Errorf("expected the exact version in the path, got %s", path)
 				}
 
-				data, err := os.ReadFile(filepath.Join(path, test.program))
-				if err != nil || string(data) != "hello" {
-					t.Errorf("unexpected content %q, error %v", data, err)
+				for _, program := range test.programs {
+					data, err := os.ReadFile(filepath.Join(path, program))
+					if err != nil || string(data) != "hello" {
+						t.Errorf("%s: unexpected content %q, error %v", program, data, err)
+					}
 				}
 			}
 		})
@@ -198,7 +231,7 @@ func TestInstallRejectsBadArchive(t *testing.T) {
 }
 
 func TestInstallRejectsUnsupportedRuntime(t *testing.T) {
-	if _, err := Install(New("php", "8.4", "")); err == nil {
+	if _, err := Install(New("mysql", "8.4", "")); err == nil {
 		t.Error("expected an error, got nil")
 	}
 }

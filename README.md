@@ -2,8 +2,8 @@
 
 A modern local development environment for your terminal.
 
-> **Status:** early development (`2.0.0-dev`). Lunara can install Node.js and
-> Caddy, and run Caddy as a service. Other runtimes are not supported yet.
+> **Status:** early development (`2.0.0-dev`). Lunara can install Node.js,
+> PHP and Caddy, and run Caddy as a service. Other runtimes are not supported yet.
 
 ## Requirements
 
@@ -33,6 +33,7 @@ The program is created in the `bin` folder.
 | `lunara help` | Show the help message |
 | `lunara runtime install node` | Install Node.js |
 | `lunara runtime install caddy` | Install Caddy |
+| `lunara runtime install php` | Install PHP |
 | `lunara runtime list` | List runtimes and their installed versions |
 | `lunara start caddy` | Start Caddy in the background on port 80 |
 | `lunara stop caddy` | Stop Caddy |

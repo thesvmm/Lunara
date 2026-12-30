@@ -18,14 +18,19 @@ var (
 	caddyVersionURL = "https://proxy.golang.org/github.com/caddyserver/caddy"
 )
 
-// Artifact is a downloadable archive. Runtime.Version holds the exact version.
+// Artifact is what to download for a runtime. Runtime.Version holds the exact
+// version.
 type Artifact struct {
 	Runtime      Runtime
 	OS           string
 	Architecture string
+	Archives     []Archive
+}
+
+type Archive struct {
 	URL          string
 	Checksum     string // SHA-256 or SHA-512, hex encoded
-	TopDirectory bool   // the archive has everything inside one folder
+	TopDirectory bool   // everything is inside one folder
 }
 
 func Resolve(rt Runtime) (Artifact, error) {
@@ -36,6 +41,8 @@ func Resolve(rt Runtime) (Artifact, error) {
 		return resolveNode(rt, system)
 	case "caddy":
 		return resolveCaddy(rt, system)
+	case "php":
+		return resolvePHP(rt, system)
 	default:
 		return Artifact{}, fmt.Errorf("installing %s is not supported yet", rt.Name)
 	}
@@ -72,9 +79,11 @@ func resolveNode(rt Runtime, system platform.Info) (Artifact, error) {
 			Runtime:      rt,
 			OS:           system.OS,
 			Architecture: system.Architecture,
-			URL:          fmt.Sprintf("%s/v%s/%s", nodeBaseURL, version, file),
-			Checksum:     checksum,
-			TopDirectory: true,
+			Archives: []Archive{{
+				URL:          fmt.Sprintf("%s/v%s/%s", nodeBaseURL, version, file),
+				Checksum:     checksum,
+				TopDirectory: true,
+			}},
 		}
 
 		return artifact, artifact.Validate()
@@ -112,23 +121,16 @@ func resolveCaddy(rt Runtime, system platform.Info) (Artifact, error) {
 		Runtime:      rt,
 		OS:           system.OS,
 		Architecture: system.Architecture,
-		URL:          release + "/" + file,
-		Checksum:     checksum,
+		Archives:     []Archive{{URL: release + "/" + file, Checksum: checksum}},
 	}
 
 	return artifact, artifact.Validate()
 }
 
 func latestCaddy(major string) (string, error) {
-	response, err := get(fmt.Sprintf("%s/v%s/@latest", caddyVersionURL, major))
-	if err != nil {
-		return "", err
-	}
-	defer response.Body.Close()
-
 	var latest struct{ Version string }
-	if err := json.NewDecoder(response.Body).Decode(&latest); err != nil {
-		return "", fmt.Errorf("read latest version: %w", err)
+	if err := getJSON(fmt.Sprintf("%s/v%s/@latest", caddyVersionURL, major), &latest); err != nil {
+		return "", err
 	}
 
 	version, found := strings.CutPrefix(latest.Version, "v")
@@ -137,6 +139,20 @@ func latestCaddy(major string) (string, error) {
 	}
 
 	return version, nil
+}
+
+func getJSON(url string, value any) error {
+	response, err := get(url)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+
+	if err := json.NewDecoder(response.Body).Decode(value); err != nil {
+		return fmt.Errorf("parse %s: %w", url, err)
+	}
+
+	return nil
 }
 
 // readChecksums returns the checksum of each file. Each line looks like:
@@ -186,11 +202,19 @@ func (a Artifact) Validate() error {
 		return errors.New("operating system is empty")
 	case a.Architecture == "":
 		return errors.New("architecture is empty")
-	case a.URL == "":
-		return errors.New("download URL is empty")
+	case len(a.Archives) == 0:
+		return errors.New("there is nothing to download")
 	}
 
-	_, err := newHash(a.Checksum)
+	for _, archive := range a.Archives {
+		if archive.URL == "" {
+			return errors.New("download URL is empty")
+		}
 
-	return err
+		if _, err := newHash(archive.Checksum); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }

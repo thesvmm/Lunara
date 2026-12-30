@@ -100,16 +100,16 @@ func Save(cfg Config) error {
 
 func Ensure() (created bool, err error) {
 	_, err = Load()
-	if err != nil {
+	if err == nil {
 		return false, nil
 	}
 
 	if !errors.Is(err, fs.ErrNotExist) {
-		return false, nil
+		return false, err
 	}
 
 	if err := Save(Default()); err != nil {
-		return false, nil
+		return false, err
 	}
 
 	return true, nil

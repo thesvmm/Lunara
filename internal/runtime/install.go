@@ -19,7 +19,7 @@ var client = &http.Client{Timeout: 15 * time.Minute}
 func Install(rt Runtime) (string, error) {
 	artifact, err := Resolve(rt)
 	if err != nil {
-		return "", nil
+		return "", err
 	}
 
 	runtimeDir, err := platform.RuntimeDir()
@@ -83,7 +83,7 @@ func download(artifact Artifact) (path string, err error) {
 
 	response, err := get(artifact.URL)
 	if err != nil {
-		return "", nil
+		return "", err
 	}
 	defer response.Body.Close()
 

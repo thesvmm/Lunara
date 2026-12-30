@@ -14,6 +14,8 @@ func TestMain(m *testing.M) {
 		main()
 		return
 	}
+
+	os.Exit(m.Run())
 }
 
 func TestUnknownCommandPrintError(t *testing.T) {

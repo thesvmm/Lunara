@@ -39,6 +39,7 @@ func TestLoadRejectsInvalidConfig(t *testing.T) {
 		"empty object":        `{}`,
 		"unsupported version": `{"version": 99, "proxy": {"provider": "caddy"}}`,
 		"missing provider":    `{"version": 2}`,
+		"unknown provider":    `{"version": 2, "proxy": {"provider": "banana"}}`,
 	}
 
 	for name, content := range tests {

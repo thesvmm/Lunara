@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path"
 	"strings"
 )
@@ -26,13 +27,45 @@ func extractTarGz(archive, destination string, topDirectory bool) error {
 	}
 	defer compressed.Close()
 
+	return extractTar(compressed, destination, topDirectory)
+}
+
+// extractTarXz uses the xz program, because Go cannot read this format.
+func extractTarXz(archive, destination string, topDirectory bool) error {
+	command := exec.Command("xz", "--decompress", "--stdout", archive)
+
+	output, err := command.StdoutPipe()
+	if err != nil {
+		return err
+	}
+
+	if err := command.Start(); err != nil {
+		return fmt.Errorf("run xz, which is needed for this archive: %w", err)
+	}
+
+	err = extractTar(output, destination, topDirectory)
+	if err != nil {
+		command.Process.Kill()
+		command.Wait()
+		return err
+	}
+
+	// Read what is left, or xz would fail because nobody reads its output.
+	if _, err := io.Copy(io.Discard, output); err != nil {
+		return err
+	}
+
+	return command.Wait()
+}
+
+func extractTar(content io.Reader, destination string, topDirectory bool) error {
 	root, err := os.OpenRoot(destination)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
 
-	reader := tar.NewReader(compressed)
+	reader := tar.NewReader(content)
 
 	for {
 		header, err := reader.Next()

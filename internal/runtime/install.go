@@ -73,8 +73,11 @@ func unpack(archive Archive, destination string) error {
 	defer os.Remove(path)
 
 	extract := extractTarGz
-	if strings.HasSuffix(archive.URL, ".zip") {
+	switch {
+	case strings.HasSuffix(archive.URL, ".zip"):
 		extract = extractZip
+	case strings.HasSuffix(archive.URL, ".tar.xz"):
+		extract = extractTarXz
 	}
 
 	if err := extract(path, destination, archive.TopDirectory); err != nil {

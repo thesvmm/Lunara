@@ -17,7 +17,7 @@ import (
 	"github.com/thesvmm/Lunara/internal/platform"
 )
 
-// The tests install a copy of the test program as Caddy and PHP-FPM.
+// The tests install a copy of the test program as each service.
 // LUNARA_FAKE makes that copy behave like them instead of running the tests.
 func TestMain(m *testing.M) {
 	switch os.Getenv("LUNARA_FAKE") {
@@ -26,7 +26,13 @@ func TestMain(m *testing.M) {
 	case "fail":
 		os.Stderr.WriteString(`{"level":"info","msg":"hello"}` + "\n" + `{"level":"error","msg":"bad configuration"}` + "\n")
 		os.Stderr.WriteString("[01-Jan-2027 11:53:48] NOTICE: hello\n[01-Jan-2027 11:53:48] ERROR: bad configuration\n")
+		os.Stderr.WriteString("2027-01-01T12:00:00Z 0 [System] [MY-1] [Server] hello\n2027-01-01T12:00:00Z 0 [ERROR] [MY-2] [Server] bad configuration\n")
 		os.Exit(1)
+	}
+
+	if filepath.Base(os.Args[0]) == "mysqld" {
+		fakeMySQL()
+		return
 	}
 
 	if os.Args[1] != "run" {
@@ -43,6 +49,51 @@ func TestMain(m *testing.M) {
 		return
 	}
 
+	waitForStop()
+}
+
+// fakeMySQL stays in the foreground and only starts if there is data.
+func fakeMySQL() {
+	options := make(map[string]string)
+	for _, argument := range os.Args[1:] {
+		name, value, _ := strings.Cut(argument, "=")
+		options[name] = value
+	}
+
+	table := filepath.Join(options["--datadir"], "table")
+	if _, isNew := options["--initialize-insecure"]; isNew {
+		if err := os.WriteFile(table, nil, 0644); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
+	if _, err := os.Stat(table); err != nil {
+		os.Exit(1)
+	}
+
+	listener, err := net.Listen("tcp", net.JoinHostPort(options["--bind-address"], options["--port"]))
+	if err != nil {
+		os.Exit(1)
+	}
+	go func() {
+		for {
+			connection, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			connection.Write([]byte("hello"))
+			connection.Close()
+		}
+	}()
+
+	if err := os.WriteFile(options["--pid-file"], []byte(strconv.Itoa(os.Getpid())), 0644); err != nil {
+		os.Exit(1)
+	}
+
+	waitForStop()
+}
+
+func waitForStop() {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM)
 
@@ -72,7 +123,8 @@ func setup(t *testing.T, name, mode string) Service {
 	}
 
 	directory := filepath.Join(runtimeDir, name, "2.1.0")
-	if err := os.MkdirAll(directory, 0755); err != nil {
+	path := filepath.Join(directory, service.executable)
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -80,7 +132,7 @@ func setup(t *testing.T, name, mode string) Service {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(directory, service.executable), program, 0755); err != nil {
+	if err := os.WriteFile(path, program, 0755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -200,6 +252,20 @@ func TestStartReportsErrors(t *testing.T) {
 
 	t.Run("php fails", func(t *testing.T) {
 		expectStartError(t, setup(t, "php", "fail"), "bad configuration")
+	})
+
+	t.Run("mysql fails", func(t *testing.T) {
+		service := setup(t, "mysql", "fail")
+		expectStartError(t, service, "bad configuration")
+
+		// A failure must not leave data behind that looks complete.
+		f, err := service.files()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if left, _ := filepath.Glob(filepath.Join(f.directory, "data*")); len(left) > 0 {
+			t.Errorf("data left behind: %v", left)
+		}
 	})
 
 	t.Run("address in use", func(t *testing.T) {

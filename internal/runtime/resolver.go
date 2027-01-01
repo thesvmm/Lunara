@@ -43,6 +43,8 @@ func Resolve(rt Runtime) (Artifact, error) {
 		return resolveCaddy(rt, system)
 	case "php":
 		return resolvePHP(rt, system)
+	case "mysql":
+		return resolveMySQL(rt, system)
 	default:
 		return Artifact{}, fmt.Errorf("installing %s is not supported yet", rt.Name)
 	}

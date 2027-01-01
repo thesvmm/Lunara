@@ -15,12 +15,13 @@ import (
 	"github.com/thesvmm/Lunara/internal/runtime"
 )
 
-const stopTimeout = 10 * time.Second
+// A database can need some time to save its data.
+const stopTimeout = 30 * time.Second
 
 // Service is a runtime that runs in the background.
 type Service struct {
 	Name       string
-	executable string
+	executable string // in the folder of the installed version
 	address    string // the TCP address, if it has one
 
 	// title is what the process name starts with if the program changes it.
@@ -31,14 +32,15 @@ type Service struct {
 	launch func(program string, f files) error
 }
 
-// files are the paths that a service uses.
+// files are the paths and the address that a service uses.
 type files struct {
-	directory, log, pid string
+	directory, log, pid, address string
 }
 
 var services = []Service{
 	{Name: "caddy", executable: "caddy", address: "localhost:80", launch: launchCaddy},
 	{Name: "php", executable: "php-fpm", title: "php-fpm: master process (", launch: launchPHP},
+	{Name: "mysql", executable: "bin/mysqld", address: "127.0.0.1:3306", launch: launchMySQL},
 }
 
 func List() []Service {
@@ -217,7 +219,12 @@ func (s Service) files() (files, error) {
 		return files{}, err
 	}
 
-	return files{directory: directory, log: log, pid: filepath.Join(directory, s.Name+".pid")}, nil
+	return files{
+		directory: directory,
+		log:       log,
+		pid:       filepath.Join(directory, s.Name+".pid"),
+		address:   s.address,
+	}, nil
 }
 
 // program returns the path of the newest installed version.
@@ -236,5 +243,5 @@ func (s Service) program() (string, error) {
 		return "", err
 	}
 
-	return filepath.Join(runtimeDir, s.Name, versions[0], s.executable), nil
+	return filepath.Join(runtimeDir, s.Name, versions[0], filepath.FromSlash(s.executable)), nil
 }

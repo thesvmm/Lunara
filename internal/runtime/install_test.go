@@ -231,7 +231,7 @@ func TestInstallRejectsBadArchive(t *testing.T) {
 }
 
 func TestInstallRejectsUnsupportedRuntime(t *testing.T) {
-	if _, err := Install(New("mysql", "8.4", "")); err == nil {
+	if _, err := Install(New("postgresql", "17", "")); err == nil {
 		t.Error("expected an error, got nil")
 	}
 }

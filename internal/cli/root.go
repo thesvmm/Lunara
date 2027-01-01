@@ -69,7 +69,6 @@ Commands:
   project    Manage projects and their local addresses
   start      Start a service
   stop       Stop a service
-  restart    Restart a service
   status     Show which services are running
   env        Print shell code that adds runtimes to PATH
   version    Show Lunara version

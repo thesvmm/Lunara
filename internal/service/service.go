@@ -19,15 +19,26 @@ const stopTimeout = 10 * time.Second
 
 // Service is a runtime that runs in the background.
 type Service struct {
-	Name    string
-	address string
+	Name       string
+	executable string
+	address    string // the TCP address, if it has one
+
+	// title is what the process name starts with if the program changes it.
+	// The path of the service folder follows.
+	title string
 
 	// launch starts the program. It returns once the program is ready.
-	launch func(program string, s Service) error
+	launch func(program string, f files) error
+}
+
+// files are the paths that a service uses.
+type files struct {
+	directory, log, pid string
 }
 
 var services = []Service{
-	{Name: "caddy", address: "localhost:80", launch: launchCaddy},
+	{Name: "caddy", executable: "caddy", address: "localhost:80", launch: launchCaddy},
+	{Name: "php", executable: "php-fpm", title: "php-fpm: master process (", launch: launchPHP},
 }
 
 func List() []Service {
@@ -58,12 +69,25 @@ func (s Service) Start() (int, error) {
 	}
 
 	// Caddy can share a port with another Caddy, so it does not report this.
-	if connection, err := net.DialTimeout("tcp", s.address, time.Second); err == nil {
-		connection.Close()
-		return 0, fmt.Errorf("%s is already used by another program", s.address)
+	if s.address != "" {
+		if connection, err := net.DialTimeout("tcp", s.address, time.Second); err == nil {
+			connection.Close()
+			return 0, fmt.Errorf("%s is already used by another program", s.address)
+		}
 	}
 
-	if err := s.launch(program, s); err != nil {
+	f, err := s.files()
+	if err != nil {
+		return 0, err
+	}
+
+	for _, directory := range []string{f.directory, filepath.Dir(f.log)} {
+		if err := os.MkdirAll(directory, 0755); err != nil {
+			return 0, fmt.Errorf("create service directory: %w", err)
+		}
+	}
+
+	if err := s.launch(program, f); err != nil {
 		return 0, err
 	}
 
@@ -112,12 +136,12 @@ func (s Service) Restart() (bool, error) {
 
 // PID returns the process ID of the service, or 0 if it is not running.
 func (s Service) PID() (int, error) {
-	path, err := s.pidPath()
+	f, err := s.files()
 	if err != nil {
 		return 0, err
 	}
 
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(f.pid)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
@@ -150,9 +174,17 @@ func (s Service) owns(pid int) (bool, error) {
 		return false, err
 	}
 
-	prefix := filepath.Join(runtimeDir, s.Name) + string(filepath.Separator)
+	separator := string(filepath.Separator)
+	if strings.HasPrefix(command, filepath.Join(runtimeDir, s.Name)+separator) {
+		return true, nil
+	}
 
-	return strings.HasPrefix(command, prefix), nil
+	directory, err := s.Dir()
+	if err != nil {
+		return false, err
+	}
+
+	return s.title != "" && strings.HasPrefix(command, s.title+directory+separator), nil
 }
 
 // Dir returns the folder with the configuration of the service.
@@ -174,13 +206,18 @@ func (s Service) LogPath() (string, error) {
 	return filepath.Join(logDir, s.Name+".log"), nil
 }
 
-func (s Service) pidPath() (string, error) {
+func (s Service) files() (files, error) {
 	directory, err := s.Dir()
 	if err != nil {
-		return "", err
+		return files{}, err
 	}
 
-	return filepath.Join(directory, s.Name+".pid"), nil
+	log, err := s.LogPath()
+	if err != nil {
+		return files{}, err
+	}
+
+	return files{directory: directory, log: log, pid: filepath.Join(directory, s.Name+".pid")}, nil
 }
 
 // program returns the path of the newest installed version.
@@ -199,5 +236,5 @@ func (s Service) program() (string, error) {
 		return "", err
 	}
 
-	return filepath.Join(runtimeDir, s.Name, versions[0], s.Name), nil
+	return filepath.Join(runtimeDir, s.Name, versions[0], s.executable), nil
 }

@@ -3,6 +3,8 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
 
 	"github.com/thesvmm/Lunara/internal/project"
@@ -17,7 +19,7 @@ func projectCommand(args []string) error {
 	switch args[0] {
 	case "add":
 		if len(args) != 3 {
-			return errors.New("usage: lunara project add <name> <port>")
+			return errors.New("usage: lunara project add <name> <port or folder>")
 		}
 		return addProject(args[1], args[2])
 
@@ -35,20 +37,65 @@ func projectCommand(args []string) error {
 	}
 }
 
-func addProject(name, port string) error {
-	number, err := strconv.Atoi(port)
-	if err != nil {
-		return fmt.Errorf("invalid port %q", port)
+// addProject adds a project. The target is a port or a folder.
+func addProject(name, target string) error {
+	p := project.Project{Name: name}
+
+	if port, err := strconv.Atoi(target); err == nil {
+		p.Port = port
+	} else {
+		if p.Folder, err = filepath.Abs(target); err != nil {
+			return err
+		}
+
+		if info, err := os.Stat(p.Folder); err != nil {
+			return fmt.Errorf("find project folder: %w", err)
+		} else if !info.IsDir() {
+			return fmt.Errorf("%s is not a folder", p.Folder)
+		}
 	}
 
-	p := project.Project{Name: name, Port: number}
 	if err := project.Save(p); err != nil {
 		return err
 	}
 
-	fmt.Printf("✓ http://%s goes to port %d\n", p.Host(), p.Port)
+	fmt.Printf("✓ http://%s goes to %s\n", p.Host(), describe(p))
 
-	return applyProjects()
+	if err := applyProjects(); err != nil {
+		return err
+	}
+
+	if p.Folder == "" {
+		return nil
+	}
+
+	return suggestPHP()
+}
+
+func describe(p project.Project) string {
+	if p.Folder != "" {
+		return p.Root()
+	}
+
+	return fmt.Sprintf("port %d", p.Port)
+}
+
+func suggestPHP() error {
+	php, found := service.Find("php")
+	if !found {
+		return errors.New("php service not found")
+	}
+
+	pid, err := php.PID()
+	if err != nil {
+		return err
+	}
+
+	if pid == 0 {
+		fmt.Println("Run \"lunara start php\" if the project uses PHP.")
+	}
+
+	return nil
 }
 
 func removeProject(name string) error {
@@ -87,7 +134,7 @@ func listProjects() error {
 	}
 
 	if len(projects) == 0 {
-		fmt.Println("No projects yet. Add one with \"lunara project add <name> <port>\".")
+		fmt.Println("No projects yet. Add one with \"lunara project add <name> <port or folder>\".")
 		return nil
 	}
 
@@ -95,7 +142,7 @@ func listProjects() error {
 	fmt.Println("────────────────────────────────")
 
 	for _, p := range projects {
-		fmt.Printf("%-16s port %-6d http://%s\n", p.Name, p.Port, p.Host())
+		fmt.Printf("%-16s http://%-26s %s\n", p.Name, p.Host(), describe(p))
 	}
 
 	return nil

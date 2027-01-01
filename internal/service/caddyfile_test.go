@@ -25,8 +25,11 @@ func TestWriteCaddyfiles(t *testing.T) {
 			t.Setenv("HOME", home)
 			t.Setenv("USERPROFILE", home)
 
-			if err := project.Save(project.Project{Name: "blog", Port: 3000}); err != nil {
-				t.Fatal(err)
+			website := filepath.Join(home, "my shop")
+			for _, p := range []project.Project{{Name: "blog", Port: 3000}, {Name: "shop", Folder: website}} {
+				if err := project.Save(p); err != nil {
+					t.Fatal(err)
+				}
 			}
 
 			directory := t.TempDir()
@@ -53,7 +56,11 @@ func TestWriteCaddyfiles(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, want := range []string{"http://blog.localhost {", "reverse_proxy localhost:3000"} {
+			for _, want := range []string{
+				"http://blog.localhost {", "reverse_proxy localhost:3000",
+				"http://shop.localhost {", `root * "` + filepath.ToSlash(website) + `"`,
+				`php_fastcgi "unix/` + filepath.ToSlash(home) + `/.lunara/services/php/php.sock"`,
+			} {
 				if !strings.Contains(string(sites), want) {
 					t.Errorf("projects.caddy does not contain %q:\n%s", want, sites)
 				}

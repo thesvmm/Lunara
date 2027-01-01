@@ -17,25 +17,27 @@ import (
 	"github.com/thesvmm/Lunara/internal/platform"
 )
 
-// The tests install a copy of the test program as Caddy. LUNARA_FAKE_CADDY
-// makes that copy behave like Caddy instead of running the tests.
+// The tests install a copy of the test program as Caddy and PHP-FPM.
+// LUNARA_FAKE makes that copy behave like them instead of running the tests.
 func TestMain(m *testing.M) {
-	switch os.Getenv("LUNARA_FAKE_CADDY") {
+	switch os.Getenv("LUNARA_FAKE") {
 	case "":
 		os.Exit(m.Run())
 	case "fail":
-		os.Stderr.WriteString(`{"level":"info","msg":"hello"}` + "\n" + `{"level":"error","msg":"bad Caddyfile"}` + "\n")
+		os.Stderr.WriteString(`{"level":"info","msg":"hello"}` + "\n" + `{"level":"error","msg":"bad configuration"}` + "\n")
+		os.Stderr.WriteString("[01-Jan-2027 11:53:48] NOTICE: hello\n[01-Jan-2027 11:53:48] ERROR: bad configuration\n")
 		os.Exit(1)
 	}
 
-	if os.Args[1] == "start" {
+	if os.Args[1] != "run" {
 		child := exec.Command(os.Args[0], "run")
 		if err := child.Start(); err != nil {
 			os.Exit(1)
 		}
 
-		pidPath := os.Args[len(os.Args)-1]
-		if err := os.WriteFile(pidPath, []byte(strconv.Itoa(child.Process.Pid)), 0644); err != nil {
+		// Both programs run in the service folder, which has the PID file.
+		name := strings.TrimSuffix(filepath.Base(os.Args[0]), "-fpm")
+		if err := os.WriteFile(name+".pid", []byte(strconv.Itoa(child.Process.Pid)), 0644); err != nil {
 			os.Exit(1)
 		}
 		return
@@ -51,19 +53,25 @@ func TestMain(m *testing.M) {
 	}
 }
 
-// setup installs the fake Caddy and returns a service with an unused address.
-func setup(t *testing.T, mode string) Service {
+// setup installs the fake program and returns a service that does not use the
+// real address.
+func setup(t *testing.T, name, mode string) Service {
 	t.Helper()
 
 	t.Setenv("HOME", t.TempDir())
-	t.Setenv("LUNARA_FAKE_CADDY", mode)
+	t.Setenv("LUNARA_FAKE", mode)
+
+	service, found := Find(name)
+	if !found {
+		t.Fatalf("%s service not found", name)
+	}
 
 	runtimeDir, err := platform.RuntimeDir()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	directory := filepath.Join(runtimeDir, "caddy", "2.1.0")
+	directory := filepath.Join(runtimeDir, name, "2.1.0")
 	if err := os.MkdirAll(directory, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -72,27 +80,31 @@ func setup(t *testing.T, mode string) Service {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(directory, "caddy"), program, 0755); err != nil {
+	if err := os.WriteFile(filepath.Join(directory, service.executable), program, 0755); err != nil {
 		t.Fatal(err)
 	}
 
-	service, found := Find("caddy")
-	if !found {
-		t.Fatal("caddy service not found")
+	if service.address != "" {
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		service.address = listener.Addr().String()
+		listener.Close()
 	}
-
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	service.address = listener.Addr().String()
-	listener.Close()
 
 	return service
 }
 
 func TestStartAndStop(t *testing.T) {
-	service := setup(t, "run")
+	for _, s := range List() {
+		t.Run(s.Name, func(t *testing.T) {
+			testStartAndStop(t, setup(t, s.Name, "run"))
+		})
+	}
+}
+
+func testStartAndStop(t *testing.T, service Service) {
 	t.Cleanup(func() { service.Stop() })
 
 	first, err := service.Start()
@@ -131,7 +143,7 @@ func TestStartAndStop(t *testing.T) {
 }
 
 func TestStartKeepsCaddyfile(t *testing.T) {
-	service := setup(t, "run")
+	service := setup(t, "caddy", "run")
 	t.Cleanup(func() { service.Stop() })
 
 	directory, err := service.Dir()
@@ -156,13 +168,42 @@ func TestStartKeepsCaddyfile(t *testing.T) {
 	}
 }
 
+// If PHP-FPM is killed, a worker can keep the old socket in use.
+func TestStartRemovesOldPHPSocket(t *testing.T) {
+	service := setup(t, "php", "run")
+	t.Cleanup(func() { service.Stop() })
+
+	socket, err := phpSocket()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(socket), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(socket, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := service.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(socket); err == nil {
+		t.Error("the old socket was not removed")
+	}
+}
+
 func TestStartReportsErrors(t *testing.T) {
 	t.Run("caddy fails", func(t *testing.T) {
-		expectStartError(t, setup(t, "fail"), "bad Caddyfile")
+		expectStartError(t, setup(t, "caddy", "fail"), "bad configuration")
+	})
+
+	t.Run("php fails", func(t *testing.T) {
+		expectStartError(t, setup(t, "php", "fail"), "bad configuration")
 	})
 
 	t.Run("address in use", func(t *testing.T) {
-		service := setup(t, "run")
+		service := setup(t, "caddy", "run")
 
 		listener, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
@@ -175,7 +216,7 @@ func TestStartReportsErrors(t *testing.T) {
 	})
 
 	t.Run("not installed", func(t *testing.T) {
-		service := setup(t, "run")
+		service := setup(t, "caddy", "run")
 		t.Setenv("HOME", t.TempDir())
 
 		expectStartError(t, service, "not installed")
@@ -194,7 +235,7 @@ func expectStartError(t *testing.T, service Service, message string) {
 
 // A process ID can be reused by another program, which must not be stopped.
 func TestStopIgnoresOtherPrograms(t *testing.T) {
-	service := setup(t, "run")
+	service := setup(t, "caddy", "run")
 
 	other := exec.Command("sleep", "30")
 	if err := other.Start(); err != nil {
@@ -205,14 +246,14 @@ func TestStopIgnoresOtherPrograms(t *testing.T) {
 		other.Wait()
 	})
 
-	path, err := service.pidPath()
+	f, err := service.files()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+	if err := os.MkdirAll(f.directory, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(strconv.Itoa(other.Process.Pid)), 0644); err != nil {
+	if err := os.WriteFile(f.pid, []byte(strconv.Itoa(other.Process.Pid)), 0644); err != nil {
 		t.Fatal(err)
 	}
 

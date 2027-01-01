@@ -18,19 +18,49 @@ const extension = ".json"
 // The name is part of a host name, such as blog.localhost.
 var validName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
-// Project is an application that listens on a local port.
+// Project is an application that listens on a local port, or a folder with a
+// PHP or static website.
 type Project struct {
-	Name string `json:"-"` // the file name
-	Port int    `json:"port"`
+	Name   string `json:"-"` // the file name
+	Port   int    `json:"port,omitempty"`
+	Folder string `json:"folder,omitempty"`
 }
 
 func (p Project) Host() string {
 	return p.Name + ".localhost"
 }
 
+// Root returns the folder that the web server must show. Frameworks such as
+// Laravel and Symfony keep their other files outside of "public".
+func (p Project) Root() string {
+	public := filepath.Join(p.Folder, "public")
+	if info, err := os.Stat(filepath.Join(public, "index.php")); err == nil && !info.IsDir() {
+		return public
+	}
+
+	return p.Folder
+}
+
 func (p Project) Validate() error {
 	if !validName.MatchString(p.Name) {
 		return fmt.Errorf("invalid project name %q, use lowercase letters, numbers and dashes", p.Name)
+	}
+
+	if p.Folder != "" {
+		if p.Port != 0 {
+			return errors.New("a project has a port or a folder, not both")
+		}
+
+		if !filepath.IsAbs(p.Folder) {
+			return fmt.Errorf("folder %q is not an absolute path", p.Folder)
+		}
+
+		// These have a special meaning in a Caddyfile.
+		if strings.ContainsAny(filepath.ToSlash(p.Folder), "\"\\`{}\r\n") {
+			return fmt.Errorf("folder %q has a character that is not supported", p.Folder)
+		}
+
+		return nil
 	}
 
 	if p.Port < 1 || p.Port > 65535 {

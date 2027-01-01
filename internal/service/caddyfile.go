@@ -48,13 +48,29 @@ http://localhost {
 }
 `
 
-	projectTemplate = `
+	portTemplate = `
 http://%[1]s {
 	import local_only
 	reverse_proxy localhost:%[2]d
 
 	handle_errors 502 {
 		respond "%[3]s is not running on port %[2]d" 502
+	}
+}
+`
+
+	// try_files also finds index.html, so that static websites work too.
+	folderTemplate = `
+http://%[1]s {
+	import local_only
+	root * "%[2]s"
+	php_fastcgi "unix/%[3]s" {
+		try_files {path} {path}/index.php {path}/index.html index.php =404
+	}
+	file_server
+
+	handle_errors 502 {
+		respond "PHP is not running, start it with: lunara start php" 502
 	}
 }
 `
@@ -68,10 +84,19 @@ func writeCaddyfiles(directory string) (string, error) {
 		return "", err
 	}
 
+	socket, err := phpSocket()
+	if err != nil {
+		return "", err
+	}
+
 	var sites strings.Builder
 	sites.WriteString(projectsHeader)
 	for _, p := range projects {
-		fmt.Fprintf(&sites, projectTemplate, p.Host(), p.Port, p.Name)
+		if p.Folder != "" {
+			fmt.Fprintf(&sites, folderTemplate, p.Host(), filepath.ToSlash(p.Root()), filepath.ToSlash(socket))
+		} else {
+			fmt.Fprintf(&sites, portTemplate, p.Host(), p.Port, p.Name)
+		}
 	}
 
 	if err := os.WriteFile(filepath.Join(directory, "projects.caddy"), []byte(sites.String()), 0644); err != nil {

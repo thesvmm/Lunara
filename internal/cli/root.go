@@ -35,6 +35,8 @@ func Run() error {
 		return startCommand(args[1:])
 	case "stop":
 		return stopCommand(args[1:])
+	case "restart":
+		return restartCommand(args[1:])
 	case "status":
 		return statusCommand()
 	case "project":
@@ -67,6 +69,7 @@ Commands:
   project    Manage projects and their local addresses
   start      Start a service
   stop       Stop a service
+  restart    Restart a service
   status     Show which services are running
   env        Print shell code that adds runtimes to PATH
   version    Show Lunara version

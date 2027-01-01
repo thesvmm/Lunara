@@ -17,6 +17,28 @@ func startCommand(args []string) error {
 		return fmt.Errorf("start %s: %w", s.Name, err)
 	}
 
+	return showRunning(s, pid)
+}
+
+func restartCommand(args []string) error {
+	s, err := findService("restart", args)
+	if err != nil {
+		return err
+	}
+
+	if _, err := s.Stop(); err != nil {
+		return fmt.Errorf("stop %s: %w", s.Name, err)
+	}
+
+	pid, err := s.Start()
+	if err != nil {
+		return fmt.Errorf("start %s: %w", s.Name, err)
+	}
+
+	return showRunning(s, pid)
+}
+
+func showRunning(s service.Service, pid int) error {
 	directory, err := s.Dir()
 	if err != nil {
 		return err
